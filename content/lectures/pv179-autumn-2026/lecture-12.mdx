@@ -1,0 +1,343 @@
+---
+title: "SEO and Localization"
+description: "How search engines crawl and index pages and what we build in ASP.NET Core to help them: status codes, canonical URLs, robots.txt, sitemap.xml, noindex, readable URLs with slugs, page metadata, Open Graph and JSON-LD. Localizing the app into Czech: cultures, request culture providers, resource files, validation messages, formatting, and language versions in the URL with hreflang."
+order: 12
+recommendedStudyFrom: "2026-12-07"
+recommendedStudyTo: "2026-12-13"
+availableFrom: "2026-12-07"
+tags:
+  - seo
+  - robots-txt
+  - sitemap
+  - canonical-url
+  - slugs
+  - open-graph
+  - json-ld
+  - localization
+  - globalization
+  - resx
+  - hreflang
+---
+
+# Agenda
+
+1. How Search Works
+2. Crawling and Indexing
+3. URLs
+4. On-Page SEO
+5. Localization
+6. Language Versions and hreflang
+7. Today's Assignment
+
+# How Search Works
+
+```plain
+CRAWL ─────────► RENDER ─────────► INDEX ──────────► RANK
+fetch URLs       run JavaScript    understand it,    order the
+follow links     (hours later)     pick one URL      results
+```
+
+- Developers control **crawl, render and index** almost completely
+- Ranking is about content and reputation, not code
+- Our job: build a site where good content **can be found**
+
+> [!NOTE]
+> Put the content into the **first HTML response**. MVC and Razor Pages do that out of the box, a SPA without server-side rendering sends an empty `<div id="app">`.
+
+# Crawling and Indexing
+
+## Status Codes Are Signals
+
+| Status      | The crawler concludes          | Use it when                 |
+| ----------- | ------------------------------ | --------------------------- |
+| `200`       | Index this                     | The page exists             |
+| `301`/`308` | Move everything to the new URL | Slug changed, http → https  |
+| `302`/`307` | Keep the old URL               | Login redirect              |
+| `404`       | Drop it                        | The URL never existed       |
+| `410`       | Drop it sooner                 | Removed on purpose          |
+| `503`       | Come back later                | Maintenance (`Retry-After`) |
+
+> [!WARNING]
+> **Soft 404**: an error page served with `200`, or every missing URL redirected to the home page. Search engines detect it and trust the site less.
+
+## One Page, One URL
+
+To a crawler, these are three **different** pages:
+
+```plain
+http://www.example.cz/Posts/42/
+https://example.cz/posts/42
+https://example.cz/posts/42?utm_source=newsletter
+```
+
+- Pick one form, generate links in it, `301` everything else to it
+- The **canonical URL** says which one is the original
+
+```csharp
+builder.Services.Configure<RouteOptions>(options =>
+{
+    options.LowercaseUrls = true;
+    options.AppendTrailingSlash = false;
+});
+```
+
+```xml
+<link rel="canonical" href="https://example.cz/posts/42" />
+```
+
+## `robots.txt` and `sitemap.xml`
+
+| File          | Says                                                     |
+| ------------- | -------------------------------------------------------- |
+| `robots.txt`  | Which paths bots **may fetch**, and where the sitemap is |
+| `sitemap.xml` | Every URL you **want indexed**, with `lastmod`           |
+
+```plain
+User-agent: *
+Disallow: /posts/create
+
+Sitemap: https://example.cz/sitemap.xml
+```
+
+- Generate `robots.txt` per environment: a test server blocks everything (`Disallow: /`)
+- The sitemap lists only canonical URLs that return `200`, with a **true** `lastmod`
+
+## `noindex`
+
+For pages that must work, but don't belong in search results: login, account, internal search.
+
+```csharp
+// a whole area, as an HTTP header
+context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+```
+
+```xml
+<!-- a single page -->
+<meta name="robots" content="noindex, follow" />
+```
+
+> [!CAUTION]
+> `Disallow` in `robots.txt` is **not** `noindex`. A blocked page can still be indexed from links on other sites, and the crawler never sees its `noindex`. Never use both on one URL.
+
+# URLs
+
+| ✗ Avoid                      | ✓ Prefer                         |
+| ---------------------------- | -------------------------------- |
+| `/Post/Detail?id=42`         | `/posts/42/seo-for-aspnet-core`  |
+| `/posts/seo_for_aspnet_core` | `/blog/2026/seo-for-aspnet-core` |
+| `/p.aspx?sid=a8f3c`          | `/cs-CZ/posts/42/seo-pro-aspnet` |
+
+- **Lower case, hyphens**: underscores join words, mixed case creates duplicates
+- **ID for stability, slug for people**: the ID finds the record, the slug can change
+
+```plain
+/posts/42             ──301──►  /posts/42/seo-for-aspnet-core
+/posts/42/old-title   ──301──►  /posts/42/seo-for-aspnet-core
+```
+
+| Title                         | Slug                       |
+| ----------------------------- | -------------------------- |
+| `Příliš žluťoučký kůň`        | `prilis-zlutoucky-kun`     |
+| `ASP.NET Core 10 – SEO tips!` | `asp-net-core-10-seo-tips` |
+
+> [!NOTE]
+> In a real app, create the slug when the content is **saved** and store it with a unique index.
+
+# On-Page SEO
+
+## Title and Description
+
+| Tag                         | Rules                                                                                     |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| `<title>`                   | Unique, topic first, brand last, ~50–60 characters. A ranking signal                      |
+| `<meta name="description">` | Unique, a reason to click, ~150–160 characters. No ranking effect, but it sells the click |
+
+One record, filled by each action, rendered by the layout. No view can forget its title:
+
+```csharp
+public record SeoViewModel(
+    string Title,
+    string Description,
+    string? ImageUrl = null,
+    bool NoIndex = false);
+```
+
+```xml
+<title>@seo.Title | WebMVC</title>
+<meta name="description" content="@seo.Description" />
+<canonical-link />
+```
+
+## Semantic HTML
+
+- One `<h1>` per page, headings in order
+- Landmarks: `<header>`, `<nav>`, `<main>`, `<article>`, `<footer>`
+- Real `<a href>` links. Crawlers don't click buttons
+- `alt` text on images, `<html lang="...">` set correctly
+
+## Open Graph and JSON-LD
+
+- **Open Graph**: the preview of a link shared on Teams, Slack or LinkedIn. Absolute URLs only
+- **JSON-LD**: [schema.org](https://schema.org) facts that make a page eligible for **rich results** (ratings, prices, breadcrumbs). Not a ranking boost
+
+```xml
+<meta property="og:title" content="SEO for ASP.NET Core" />
+<meta property="og:url" content="https://example.cz/posts/42/seo-for-aspnet-core" />
+
+<script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SocialMediaPosting",
+    "headline": "SEO for ASP.NET Core"
+  }
+</script>
+```
+
+## Speed
+
+| Core Web Vital                     | Good     |
+| ---------------------------------- | -------- |
+| **LCP**: main content visible      | ≤ 2.5 s  |
+| **INP**: reaction to a click       | ≤ 200 ms |
+| **CLS**: how much the layout jumps | ≤ 0.1    |
+
+> [!TIP]
+> Check your work: **Lighthouse** (Chrome DevTools), [Rich Results Test](https://search.google.com/test/rich-results), [Google Search Console](https://search.google.com/search-console) and `curl -I <url>`.
+
+# Localization
+
+| Term              | Meaning                                                     |
+| ----------------- | ----------------------------------------------------------- |
+| **Globalization** | The app **can** support more cultures (dates, numbers, ...) |
+| **Localization**  | The actual translated texts for a culture                   |
+
+| .NET property      | Used for                                |
+| ------------------ | --------------------------------------- |
+| `CurrentCulture`   | **Formatting** dates, numbers, currency |
+| `CurrentUICulture` | **Looking up** translated texts         |
+
+## Setup
+
+```csharp
+builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
+
+builder.Services.AddControllersWithViews()
+    .AddViewLocalization()             // IViewLocalizer in views
+    .AddDataAnnotationsLocalization(); // [Display] names, validation messages
+
+builder.Services.Configure<RequestLocalizationOptions>(options =>
+    options.SetDefaultCulture("en-US")
+        .AddSupportedCultures("en-US", "cs-CZ")
+        .AddSupportedUICultures("en-US", "cs-CZ"));
+
+// ...
+app.UseRequestLocalization(); // before anything that needs the culture
+```
+
+## Who Picks the Culture?
+
+**Request culture providers**, the first one with a supported culture wins:
+
+1. Query string: `?culture=cs-CZ`
+2. Cookie: `.AspNetCore.Culture`
+3. Header: `Accept-Language: cs-CZ, en-US;q=0.8`
+4. Otherwise the default culture
+
+## Resource Files
+
+The **English text is the key**. If there is no translation, the key itself is returned, so no English `.resx` is needed.
+
+| Who asks                                     | Resource file                                     |
+| -------------------------------------------- | ------------------------------------------------- |
+| `IHtmlLocalizer<SharedResource>`             | `Resources/SharedResource.cs-CZ.resx`             |
+| `IViewLocalizer` in `Views/Post/List.cshtml` | `Resources/Views/Post/List.cs-CZ.resx`            |
+| `IStringLocalizer<HomeController>`           | `Resources/Controllers/HomeController.cs-CZ.resx` |
+
+```xml
+<h1>@Localizer["Welcome"]</h1>
+<p>@SharedLocalizer["Hello {0}!", userName]</p>
+```
+
+## Validation Messages
+
+Only texts you set **explicitly** are localized:
+
+```csharp
+[Required(ErrorMessage = "The {0} field is required.")]
+[Display(Name = "Email")]
+public string Email { get; set; }
+```
+
+- A bare `[Required]` keeps the built-in English message
+- `{0}` becomes the (localized) display name
+
+## Formatting
+
+|                         | `en-US`                  | `cs-CZ`                  |
+| ----------------------- | ------------------------ | ------------------------ |
+| `date.ToString("D")`    | Monday, December 7, 2026 | pondělí 7. prosince 2026 |
+| `number.ToString("N2")` | 1,234,567.89             | 1 234 567,89             |
+| `number.ToString("C")`  | $1,234,567.89            | 1 234 567,89 Kč          |
+
+# Language Versions and hreflang
+
+A cookie gives one URL two languages, and a crawler only ever sees one of them. Search engines and shared links need **one URL per language**:
+
+```plain
+/en-US/posts/42/seo-for-aspnet-core
+/cs-CZ/posts/42/seo-for-aspnet-core
+```
+
+```csharp
+// reads the culture from the route, so UseRequestLocalization goes after UseRouting
+options.RequestCultureProviders.Insert(0, new RouteDataRequestCultureProvider());
+
+app.MapControllerRoute(
+    name: "default",
+    // {culture:culture}: a custom route constraint that accepts only supported cultures
+    pattern: "{culture:culture}/{controller=Home}/{action=Index}/{id?}");
+```
+
+Each version then lists **all** versions, itself included:
+
+```xml
+<link rel="alternate" hreflang="en-US" href="https://example.cz/en-US/posts/42" />
+<link rel="alternate" hreflang="cs-CZ" href="https://example.cz/cs-CZ/posts/42" />
+<link rel="alternate" hreflang="x-default" href="https://example.cz/en-US/posts/42" />
+```
+
+> [!TIP]
+> [Google Search Central: SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide) · [MS Learn: Globalization and localization in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/localization)
+
+# Today's Assignment
+
+- You can download today's assignments here: [Seminar-12 (SEO)](https://gitlab.fi.muni.cz/pv179/seminar-12-2026-seo) and [Seminar-13 (Localization)](https://gitlab.fi.muni.cz/pv179/seminar-13-localization)
+- Follow the instructions in the assignments
+- I'll go around and check how you're doing
+
+> [!IMPORTANT]
+> Feel free to ask any questions or ask for help at any point!
+
+# Summary
+
+✓ Crawl, render, index and rank explained
+
+✓ Status codes, canonical URLs, `robots.txt`, `sitemap.xml` and `noindex` used as signals for crawlers
+
+✓ Readable URLs with an ID and a slug
+
+✓ Title, description, semantic HTML, Open Graph and JSON-LD added to pages
+
+✓ App localized with request culture providers, resource files and localized validation messages
+
+✓ Dates and numbers formatted per culture
+
+✓ Language versions in the URL with hreflang
+
+✓ Today's assignments downloaded
+
+> [!NOTE]
+> **Next time:** to be announced.
+
+> [!IMPORTANT]
+> Any questions?
