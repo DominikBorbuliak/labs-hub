@@ -65,9 +65,9 @@ follow links     (hours later)     pick one URL      results
 To a crawler, these are three **different** pages:
 
 ```plain
-http://www.example.cz/Posts/42/
-https://example.cz/posts/42
-https://example.cz/posts/42?utm_source=newsletter
+http://www.example.cz/Posts/42/seo-for-aspnet-core/
+https://example.cz/posts/42/seo-for-aspnet-core
+https://example.cz/posts/42/seo-for-aspnet-core?utm_source=newsletter
 ```
 
 - Pick one form, generate links in it, `301` everything else to it
@@ -82,7 +82,7 @@ builder.Services.Configure<RouteOptions>(options =>
 ```
 
 ```xml
-<link rel="canonical" href="https://example.cz/posts/42" />
+<link rel="canonical" href="https://example.cz/posts/42/seo-for-aspnet-core" />
 ```
 
 ## `robots.txt` and `sitemap.xml`
@@ -121,11 +121,11 @@ context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
 
 # URLs
 
-| ✗ Avoid                      | ✓ Prefer                         |
-| ---------------------------- | -------------------------------- |
-| `/Post/Detail?id=42`         | `/posts/42/seo-for-aspnet-core`  |
-| `/posts/seo_for_aspnet_core` | `/blog/2026/seo-for-aspnet-core` |
-| `/p.aspx?sid=a8f3c`          | `/cs-CZ/posts/42/seo-pro-aspnet` |
+| ✗ Avoid                      | ✓ Prefer                              |
+| ---------------------------- | ------------------------------------- |
+| `/Post/Detail?id=42`         | `/posts/42/seo-for-aspnet-core`       |
+| `/posts/seo_for_aspnet_core` | `/blog/2026/seo-for-aspnet-core`      |
+| `/p.aspx?sid=a8f3c`          | `/cs-cz/posts/42/seo-pro-aspnet-core` |
 
 - **Lower case, hyphens**: underscores join words, mixed case creates duplicates
 - **ID for stability, slug for people**: the ID finds the record, the slug can change
@@ -165,7 +165,7 @@ public record SeoViewModel(
 ```xml
 <title>@seo.Title | WebMVC</title>
 <meta name="description" content="@seo.Description" />
-<canonical-link />
+<canonical-link /> @* custom tag helper, Task 3 of the assignment *@
 ```
 
 ## Semantic HTML
@@ -284,8 +284,8 @@ public string Email { get; set; }
 A cookie gives one URL two languages, and a crawler only ever sees one of them. Search engines and shared links need **one URL per language**:
 
 ```plain
-/en-US/posts/42/seo-for-aspnet-core
-/cs-CZ/posts/42/seo-for-aspnet-core
+/en-us/posts/42/seo-for-aspnet-core
+/cs-cz/posts/42/seo-pro-aspnet-core
 ```
 
 ```csharp
@@ -301,9 +301,9 @@ app.MapControllerRoute(
 Each version then lists **all** versions, itself included:
 
 ```xml
-<link rel="alternate" hreflang="en-US" href="https://example.cz/en-US/posts/42" />
-<link rel="alternate" hreflang="cs-CZ" href="https://example.cz/cs-CZ/posts/42" />
-<link rel="alternate" hreflang="x-default" href="https://example.cz/en-US/posts/42" />
+<link rel="alternate" hreflang="en-US" href="https://example.cz/en-us/posts/42/seo-for-aspnet-core" />
+<link rel="alternate" hreflang="cs-CZ" href="https://example.cz/cs-cz/posts/42/seo-pro-aspnet-core" />
+<link rel="alternate" hreflang="x-default" href="https://example.cz/en-us/posts/42/seo-for-aspnet-core" />
 ```
 
 > [!TIP]
